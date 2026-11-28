@@ -292,18 +292,18 @@ hardware_interface::CallbackReturn STSHardwareInterface::on_init(
       try {
         position_multiplicator_[i] = std::stod(joint.parameters.at("position_multiplicator"));
       } catch (const std::exception &) {
-        RCLCPP_ERROR(logger_, "Joint '%s': Invalid position_multiplicator value: '%s' (must be a positive finite number)",
+        RCLCPP_ERROR(logger_, "Joint '%s': Invalid position_multiplicator value: '%s' (must be a non-zero finite number)",
           joint.name.c_str(), joint.parameters.at("position_multiplicator").c_str());
         return hardware_interface::CallbackReturn::ERROR;
       }
     }
-    if (!std::isfinite(position_multiplicator_[i]) || position_multiplicator_[i] <= 0.0) {
-      RCLCPP_ERROR(logger_, "Joint '%s': position_multiplicator must be a positive finite number (got %.6f)",
+    if (!std::isfinite(position_multiplicator_[i]) || position_multiplicator_[i] == 0.0) {
+      RCLCPP_ERROR(logger_, "Joint '%s': position_multiplicator must be a non-zero finite number (got %.6f)",
         joint.name.c_str(), position_multiplicator_[i]);
       return hardware_interface::CallbackReturn::ERROR;
     }
     velocity_max_[i] =
-      static_cast<double>(max_velocity_steps_[i]) * STEPS_TO_RAD * position_multiplicator_[i];
+      static_cast<double>(max_velocity_steps_[i]) * STEPS_TO_RAD * std::abs(position_multiplicator_[i]);
 
     // Parse and validate optional joint limits
     if (joint.parameters.count("min_position")) {
@@ -370,7 +370,7 @@ hardware_interface::CallbackReturn STSHardwareInterface::on_init(
         return hardware_interface::CallbackReturn::ERROR;
       }
       velocity_max_[i] =
-        static_cast<double>(max_velocity_steps_[i]) * STEPS_TO_RAD * position_multiplicator_[i];
+        static_cast<double>(max_velocity_steps_[i]) * STEPS_TO_RAD * std::abs(position_multiplicator_[i]);
     }
 
     if (joint.parameters.count("max_velocity")) {
@@ -1070,7 +1070,7 @@ hardware_interface::return_type STSHardwareInterface::read(
           double motor_position = prev_position;
           double motor_target_position = hw_cmd_position_[i] / position_multiplicator;
           double position_error = motor_target_position - motor_position;
-          double max_step = (hw_cmd_velocity_[i] / position_multiplicator) * dt;
+          double max_step = (hw_cmd_velocity_[i] / std::abs(position_multiplicator)) * dt;
           if (std::abs(position_error) > max_step && max_step > 0) {
             motor_position += (position_error > 0 ? max_step : -max_step);
           } else {
@@ -1342,7 +1342,7 @@ hardware_interface::return_type STSHardwareInterface::write(
         servo_sync_positions_[j] = conversions::radians_to_raw_position(
           target_position / position_multiplicator_[idx], position_center_[idx]);
         servo_sync_deltas_[j] =
-          std::abs(target_position - hw_state_position_[idx]) / position_multiplicator_[idx];
+          std::abs(target_position - hw_state_position_[idx]) / std::abs(position_multiplicator_[idx]);
         max_delta_rad = std::max(max_delta_rad, servo_sync_deltas_[j]);
         servo_sync_accelerations_[j] = static_cast<u8>(conversions::clamp_acceleration(hw_cmd_acceleration_[idx]));
       }
@@ -1357,7 +1357,7 @@ hardware_interface::return_type STSHardwareInterface::write(
           // Proportional velocity disabled, below deadband, or all joints at target: use each joint's commanded max speed.
           double max_speed = std::max(0.0,
             conversions::apply_limit(hw_cmd_velocity_[idx], 0.0, velocity_max_[idx], has_velocity_limits_[idx])) /
-            position_multiplicator_[idx];
+            std::abs(position_multiplicator_[idx]);
           servo_sync_speeds_[j] = static_cast<u16>(
             conversions::rad_s_to_raw_speed(max_speed, max_velocity_steps_[idx]));
         } else if (servo_sync_deltas_[j] == 0.0) {
@@ -1366,7 +1366,7 @@ hardware_interface::return_type STSHardwareInterface::write(
         } else {
           // Proportional scaling, but respect per-joint velocity_max
           double scaled = (servo_sync_deltas_[j] / max_delta_rad) * proportional_vel_max_;
-          double limited = std::min(scaled, velocity_max_[idx] / position_multiplicator_[idx]);
+          double limited = std::min(scaled, velocity_max_[idx] / std::abs(position_multiplicator_[idx]));
           servo_sync_speeds_[j] = static_cast<u16>(std::clamp(static_cast<int>(std::round(limited)), 1, max_velocity_steps_[idx]));
         }
       }
@@ -1386,7 +1386,7 @@ hardware_interface::return_type STSHardwareInterface::write(
         // rad_s_to_raw_speed: unsigned magnitude conversion for position mode — no sign inversion.
         // hw_cmd_velocity_ == 0.0 (not declared / not written) → raw 0 = STS protocol max speed.
         int raw_max_speed = conversions::rad_s_to_raw_speed(
-          std::max(0.0, max_speed / position_multiplicator_[idx]), max_velocity_steps_[idx]);
+          std::max(0.0, max_speed / std::abs(position_multiplicator_[idx])), max_velocity_steps_[idx]);
         int acceleration = conversions::clamp_acceleration(hw_cmd_acceleration_[idx]);
 
         if (auto r = check_write(servo_->WritePosEx(motor_ids_[idx], raw_position, raw_max_speed, acceleration), idx, "position"); r.has_value()) {
@@ -1411,7 +1411,7 @@ hardware_interface::return_type STSHardwareInterface::write(
         velocity_sync_velocities_[j] = conversions::rad_s_to_raw_velocity(
           target_velocity / position_multiplicator_[idx], max_velocity_steps_[idx]);
         velocity_sync_deltas_[j] =
-          std::abs(target_velocity - hw_state_velocity_[idx]) / position_multiplicator_[idx];
+          std::abs(target_velocity - hw_state_velocity_[idx]) / std::abs(position_multiplicator_[idx]);
         max_delta_rad_s = std::max(max_delta_rad_s, velocity_sync_deltas_[j]);
       }
 

@@ -99,7 +99,7 @@ using Result = std::optional<std::string>;
  * JOINT PARAMETERS (from ros2_control URDF, per joint):
  * - motor_id: Motor ID on the serial bus (1-253) [required]
  * - operating_mode: 0=servo, 1=velocity, 2=PWM (default: 1)
- * - position_multiplicator: Scale servo position and velocity into ROS units (default: 1.0).
+ * - position_multiplicator: Scale servo position and velocity into ROS units (default: 1.0; non-zero, negative inverts direction).
  *                           Must be positive and finite. Effort and acceleration are unchanged.
  * - min_position: Minimum position limit in radians (default: 0.0)
  * - max_position: Maximum position limit in radians (default: 6.283, 2π)

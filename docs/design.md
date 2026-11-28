@@ -252,7 +252,7 @@ Configure these per `<joint>` in your URDF:
 | --- | --- | --- | --- | --- |
 | `motor_id` | int | *required* | 1-253 | Motor ID on serial bus |
 | `operating_mode` | int | 1 | 0, 1, 2 | 0=Position, 1=Velocity, 2=PWM |
-| `position_multiplicator` | double | 1.0 | positive, finite | Multiplies servo position and velocity for ROS state; ROS position and velocity commands are divided by this factor. Does not affect effort or acceleration. |
+| `position_multiplicator` | double | 1.0 | non-zero, finite | Multiplies servo position and velocity for ROS state; ROS position and velocity commands are divided by this factor. A negative value inverts the joint direction. Does not affect effort or acceleration. |
 | `min_position` | double | 0.0 | any | Min position limit (radians, Mode 0 only) |
 | `max_position` | double | 6.283 | any | Max position limit (radians, Mode 0 only) |
 | `position_center_steps` | int | 4095 | 0–4095 | Raw encoder step mapped to 0 rad (Mode 0 only). Default gives [0, 2π) range; set to 2048 for approximately [−π, +π] range. |

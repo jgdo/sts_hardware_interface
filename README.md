@@ -180,7 +180,7 @@ This node is recommended for all robots using STS motors to ensure safe operatio
 |-----------|------|---------|-------------|
 | `motor_id` | int | *required* | Motor ID on serial bus (1-253) |
 | `operating_mode` | int | 1 | 0=Position (closed-loop), 1=Velocity (closed-loop), 2=PWM (open-loop) |
-| `position_multiplicator` | double | 1.0 | Positive finite scale applied to servo position and velocity when reporting ROS state; ROS position and velocity commands are divided by this factor. Effort and acceleration are unchanged. |
+| `position_multiplicator` | double | 1.0 | Non-zero finite scale (negative inverts direction) applied to servo position and velocity when reporting ROS state; ROS position and velocity commands are divided by this factor. Effort and acceleration are unchanged. |
 | `min_position` | double | 0.0 | Min position limit in ROS radians (Mode 0 only) |
 | `max_position` | double | 6.283 | Max position limit in ROS radians (Mode 0 only) |
 | `position_center_steps` | int | 4095 | Raw encoder step mapped to 0 rad, 0–4095 (Mode 0 only). Default gives [0, 2π) range; set to 2048 for approximately [−π, +π] range. |
