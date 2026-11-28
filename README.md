@@ -180,11 +180,12 @@ This node is recommended for all robots using STS motors to ensure safe operatio
 |-----------|------|---------|-------------|
 | `motor_id` | int | *required* | Motor ID on serial bus (1-253) |
 | `operating_mode` | int | 1 | 0=Position (closed-loop), 1=Velocity (closed-loop), 2=PWM (open-loop) |
-| `min_position` | double | 0.0 | Min position limit (radians, Mode 0 only) |
-| `max_position` | double | 6.283 | Max position limit (2π radians, Mode 0 only) |
+| `position_multiplicator` | double | 1.0 | Positive finite scale applied to servo position and velocity when reporting ROS state; ROS position and velocity commands are divided by this factor. Effort and acceleration are unchanged. |
+| `min_position` | double | 0.0 | Min position limit in ROS radians (Mode 0 only) |
+| `max_position` | double | 6.283 | Max position limit in ROS radians (Mode 0 only) |
 | `position_center_steps` | int | 4095 | Raw encoder step mapped to 0 rad, 0–4095 (Mode 0 only). Default gives [0, 2π) range; set to 2048 for approximately [−π, +π] range. |
 | `max_velocity_steps` | int | 3400 | Motor's max velocity in steps/s, model-dependent (Modes 0 and 1). Set per joint so different STS models can share a bus (STS3215: 3400, STS3032: 2900, STS3235: 3400). Also sets the default for `max_velocity` below. |
-| `max_velocity` | double | derived from `max_velocity_steps` | Max velocity limit (rad/s, Modes 0 and 1, optional) |
+| `max_velocity` | double | derived from `max_velocity_steps` and `position_multiplicator` | Max velocity limit in ROS rad/s (Modes 0 and 1, optional) |
 | `max_effort` | double | 1.0 | Maximum allowed effort command ((0.0, 1.0], Mode 2 only). Safety limiter that restricts command range without scaling. |
 | `p_coefficient` | int | *(omit)* | Proportional gain written to servo EEPROM on startup (0–255). Mode 0 → position P (addr 21); Mode 1 → velocity P (addr 37); Mode 2 → ignored. Omit to preserve existing EEPROM value. |
 | `d_coefficient` | int | *(omit)* | Derivative gain written to servo EEPROM on startup (0–255). Mode 0 only → position D (addr 22); Mode 1/2 → ignored (velocity controller is PI only). Omit to preserve existing EEPROM value. |

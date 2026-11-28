@@ -252,11 +252,12 @@ Configure these per `<joint>` in your URDF:
 | --- | --- | --- | --- | --- |
 | `motor_id` | int | *required* | 1-253 | Motor ID on serial bus |
 | `operating_mode` | int | 1 | 0, 1, 2 | 0=Position, 1=Velocity, 2=PWM |
+| `position_multiplicator` | double | 1.0 | positive, finite | Multiplies servo position and velocity for ROS state; ROS position and velocity commands are divided by this factor. Does not affect effort or acceleration. |
 | `min_position` | double | 0.0 | any | Min position limit (radians, Mode 0 only) |
 | `max_position` | double | 6.283 | any | Max position limit (radians, Mode 0 only) |
 | `position_center_steps` | int | 4095 | 0–4095 | Raw encoder step mapped to 0 rad (Mode 0 only). Default gives [0, 2π) range; set to 2048 for approximately [−π, +π] range. |
 | `max_velocity_steps` | int | 3400 | > 0 | Motor's maximum velocity in steps/s, model-dependent (Modes 0 and 1). Set per joint so different STS models can share a bus (STS3215: 3400, STS3032: 2900). Also sets the default for `max_velocity` below. |
-| `max_velocity` | double | derived from `max_velocity_steps` | > 0.0 | Max velocity limit (rad/s, Modes 0 and 1) |
+| `max_velocity` | double | derived from `max_velocity_steps` and `position_multiplicator` | > 0.0 | Max velocity limit in ROS rad/s (Modes 0 and 1) |
 | `max_effort` | double | 1.0 | (0.0, 1.0] | Maximum allowed effort command (Mode 2 only). Limits command range without scaling. |
 | `p_coefficient` | int | *(omit)* | 0–255 | P gain written to EEPROM at startup. Mode 0 → addr 21; Mode 1 → addr 37; Mode 2: ignored. Omit to preserve existing EEPROM value. |
 | `d_coefficient` | int | *(omit)* | 0–255 | D gain written to EEPROM at startup. Mode 0 → addr 22 only; Mode 1 and 2: ignored. Omit to preserve existing EEPROM value. |
@@ -487,7 +488,7 @@ The STS motors use step-based units internally. The hardware interface converts 
 
 **Critical Implementation Detail:** STS motors use clockwise-positive rotation, while ROS 2 follows [REP-103](https://www.ros.org/reps/rep-0103.html) which specifies counter-clockwise positive rotation. The hardware interface automatically inverts the direction for **position** and **velocity** to ensure REP-103 compliance:
 
-- **Position:** Motor position is inverted relative to a configurable center: `radians = (center - raw_position) × (2π / 4096)`, where `center` defaults to 4095 and is configurable per joint via `position_center_steps`
+- **Position:** Motor position is inverted relative to a configurable center: `servo_radians = (center - raw_position) × (2π / 4096)`, where `center` defaults to 4095 and is configurable per joint via `position_center_steps`; ROS position is `servo_radians × position_multiplicator`
 - **Velocity:** Motor velocity sign is negated during conversion
 - **Effort/PWM:** Currently NOT inverted (Mode 2 untested - may require inversion)
 
@@ -501,13 +502,13 @@ The position conversion uses a configurable center parameter — the raw encoder
 
 - **Motor units:** 0-4095 steps (12-bit resolution)
 - **ROS 2 units:** Depends on `position_center_steps`: default (4095) gives [0, 2π), center=2048 gives approximately [−π, +π]
-- **Conversion:** `radians = (center - steps) × (2π / 4096)` — includes REP-103 direction inversion; `center` defaults to 4095 (configurable per joint via `position_center_steps`)
+- **Conversion:** `ROS position = (center - steps) × (2π / 4096) × position_multiplicator` — includes REP-103 direction inversion; `center` defaults to 4095 and `position_multiplicator` defaults to 1.0
 - **Note:** Commands outside the encoder range are clamped to [0, 4095] steps (not wrapped). A center of 2048 produces a slight asymmetry: the range is approximately (not exactly) [−π, +π] because 4096 steps cover exactly 2π but the encoder has only 4096 discrete positions (0–4095), leaving one encoder step of asymmetry at the ±π boundary.
 
 ### Velocity Conversion
 - **Motor units:** ±3400 steps/s maximum
 - **ROS 2 units:** ±5.22 rad/s maximum
-- **Conversion:** `rad/s = steps/s × (2π / 4096)`
+- **Conversion:** `ROS rad/s = servo steps/s × (2π / 4096) × position_multiplicator`; ROS velocity commands are divided by the factor before conversion to servo units.
 
 ### Effort/Load Conversion
 

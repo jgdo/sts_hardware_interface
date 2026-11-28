@@ -99,6 +99,8 @@ using Result = std::optional<std::string>;
  * JOINT PARAMETERS (from ros2_control URDF, per joint):
  * - motor_id: Motor ID on the serial bus (1-253) [required]
  * - operating_mode: 0=servo, 1=velocity, 2=PWM (default: 1)
+ * - position_multiplicator: Scale servo position and velocity into ROS units (default: 1.0).
+ *                           Must be positive and finite. Effort and acceleration are unchanged.
  * - min_position: Minimum position limit in radians (default: 0.0)
  * - max_position: Maximum position limit in radians (default: 6.283, 2π)
  * - position_center_steps: Raw encoder step that maps to 0 rad, 0-4095
@@ -230,6 +232,7 @@ private:
   // ===== JOINT/MOTOR CONFIGURATION =====
   std::vector<std::string> joint_names_;  // Joint names from URDF
   std::vector<int> motor_ids_;            // Corresponding motor IDs (1-253)
+  std::vector<double> position_multiplicator_;  // Servo-to-ROS scale for position and velocity
   std::vector<int> operating_modes_;      // Per-joint operating mode (0=servo, 1=velocity, 2=PWM)
   std::map<std::string, size_t> joint_name_to_index_;  // Quick lookup
 
@@ -244,11 +247,11 @@ private:
   std::vector<s16> servo_sync_positions_;
   std::vector<u16> servo_sync_speeds_;
   std::vector<u8> servo_sync_accelerations_;
-  std::vector<double> servo_sync_deltas_;   // |target_position - current_position| per joint (rad)
+  std::vector<double> servo_sync_deltas_;   // |target_position - current_position| in servo radians
   std::vector<u8> velocity_sync_ids_;
   std::vector<s16> velocity_sync_velocities_;
   std::vector<u8> velocity_sync_accelerations_;
-  std::vector<double> velocity_sync_deltas_;  // |target_velocity - current_velocity| per joint (rad/s)
+  std::vector<double> velocity_sync_deltas_;  // |target_velocity - current_velocity| in servo rad/s
   std::vector<u8> pwm_sync_ids_;
   std::vector<s16> pwm_sync_pwm_values_;
 

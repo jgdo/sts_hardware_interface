@@ -384,6 +384,22 @@ TEST(HardwareInterfaceInitTest, InvalidMaxVelocityReturnsError) {
   EXPECT_EQ(hw.on_init(info), CallbackReturn::ERROR);
 }
 
+TEST(HardwareInterfaceInitTest, PositionMultiplicatorAcceptsPositiveFiniteValue) {
+  sts_hardware_interface::STSHardwareInterface hw;
+  auto info = make_valid_position_motor_info();
+  info.joints[0].parameters["position_multiplicator"] = "2.0";
+  EXPECT_EQ(hw.on_init(info), CallbackReturn::SUCCESS);
+}
+
+TEST(HardwareInterfaceInitTest, PositionMultiplicatorRejectsInvalidValues) {
+  for (const auto & value : {"0", "-1.0", "nan", "inf", "not-a-number"}) {
+    sts_hardware_interface::STSHardwareInterface hw;
+    auto info = make_valid_position_motor_info();
+    info.joints[0].parameters["position_multiplicator"] = value;
+    EXPECT_EQ(hw.on_init(info), CallbackReturn::ERROR) << "value: " << value;
+  }
+}
+
 TEST(HardwareInterfaceInitTest, InvalidMaxEffortReturnsError) {
   sts_hardware_interface::STSHardwareInterface hw;
   auto info = make_valid_effort_motor_info();
@@ -620,6 +636,125 @@ protected:
   std::vector<hardware_interface::StateInterface> state_ifaces_;
   std::vector<hardware_interface::CommandInterface> cmd_ifaces_;
 };
+
+class HardwareInterfacePositionMultiplicatorMockTest : public ::testing::Test {
+protected:
+  bool initialize(const hardware_interface::HardwareInfo & info) {
+    hw_ = std::make_unique<sts_hardware_interface::STSHardwareInterface>();
+    if (hw_->on_init(info) != CallbackReturn::SUCCESS) {
+      return false;
+    }
+    state_ifaces_ = hw_->export_state_interfaces();
+    cmd_ifaces_ = hw_->export_command_interfaces();
+
+    rclcpp_lifecycle::State unconfigured(
+      lifecycle_msgs::msg::State::PRIMARY_STATE_UNCONFIGURED, "unconfigured");
+    rclcpp_lifecycle::State inactive(
+      lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE, "inactive");
+    if (hw_->on_configure(unconfigured) != CallbackReturn::SUCCESS) {
+      return false;
+    }
+    configured_ = true;
+    if (hw_->on_activate(inactive) != CallbackReturn::SUCCESS) {
+      return false;
+    }
+    activated_ = true;
+    return true;
+  }
+
+  void TearDown() override {
+    if (!hw_) {
+      return;
+    }
+    rclcpp_lifecycle::State active(
+      lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE, "active");
+    rclcpp_lifecycle::State inactive(
+      lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE, "inactive");
+    if (activated_) {
+      hw_->on_deactivate(active);
+    }
+    if (configured_) {
+      hw_->on_cleanup(inactive);
+    }
+  }
+
+  hardware_interface::CommandInterface * find_cmd(const std::string & name) {
+    for (auto & iface : cmd_ifaces_) {
+      if (iface.get_interface_name() == name) return &iface;
+    }
+    return nullptr;
+  }
+
+  hardware_interface::StateInterface * find_state(const std::string & name) {
+    for (auto & iface : state_ifaces_) {
+      if (iface.get_interface_name() == name) return &iface;
+    }
+    return nullptr;
+  }
+
+  std::unique_ptr<sts_hardware_interface::STSHardwareInterface> hw_;
+  std::vector<hardware_interface::StateInterface> state_ifaces_;
+  std::vector<hardware_interface::CommandInterface> cmd_ifaces_;
+  bool configured_{false};
+  bool activated_{false};
+};
+
+TEST_F(HardwareInterfacePositionMultiplicatorMockTest, ServoCommandsAndStatesStayInRosUnits) {
+  auto info = make_servo_info_with_velocity();
+  info.joints[0].parameters["position_multiplicator"] = "2.0";
+  ASSERT_TRUE(initialize(info));
+
+  auto * pos_cmd = find_cmd("position");
+  auto * vel_cmd = find_cmd("velocity");
+  auto * pos_state = find_state("position");
+  auto * vel_state = find_state("velocity");
+  ASSERT_NE(pos_cmd, nullptr);
+  ASSERT_NE(vel_cmd, nullptr);
+  ASSERT_NE(pos_state, nullptr);
+  ASSERT_NE(vel_state, nullptr);
+
+  (void)pos_cmd->set_value(0.2);
+  (void)vel_cmd->set_value(0.5);
+
+  rclcpp::Time t(0, 0, RCL_ROS_TIME);
+  rclcpp::Duration dt(0, static_cast<int32_t>(0.1e9));
+  EXPECT_EQ(hw_->write(t, dt), return_type::OK);
+  EXPECT_EQ(hw_->read(t, dt), return_type::OK);
+
+  double position = 0.0;
+  double velocity = 0.0;
+  (void)pos_state->get_value(position, true);
+  (void)vel_state->get_value(velocity, true);
+  EXPECT_NEAR(position, 0.05, 1e-9);
+  EXPECT_NEAR(velocity, 0.5, 1e-9);
+}
+
+TEST_F(HardwareInterfacePositionMultiplicatorMockTest, VelocityCommandsAndStatesStayInRosUnits) {
+  auto info = make_valid_single_motor_info();
+  info.joints[0].parameters["position_multiplicator"] = "2.0";
+  ASSERT_TRUE(initialize(info));
+
+  auto * vel_cmd = find_cmd("velocity");
+  auto * pos_state = find_state("position");
+  auto * vel_state = find_state("velocity");
+  ASSERT_NE(vel_cmd, nullptr);
+  ASSERT_NE(pos_state, nullptr);
+  ASSERT_NE(vel_state, nullptr);
+
+  (void)vel_cmd->set_value(1.0);
+
+  rclcpp::Time t(0, 0, RCL_ROS_TIME);
+  rclcpp::Duration dt(0, static_cast<int32_t>(0.1e9));
+  EXPECT_EQ(hw_->write(t, dt), return_type::OK);
+  EXPECT_EQ(hw_->read(t, dt), return_type::OK);
+
+  double position = 0.0;
+  double velocity = 0.0;
+  (void)pos_state->get_value(position, true);
+  (void)vel_state->get_value(velocity, true);
+  EXPECT_NEAR(position, 0.1, 1e-9);
+  EXPECT_NEAR(velocity, 1.0, 1e-9);
+}
 
 TEST_F(HardwareInterfaceMockTest, ReadSucceeds) {
   rclcpp::Time t(0, 0, RCL_ROS_TIME);
